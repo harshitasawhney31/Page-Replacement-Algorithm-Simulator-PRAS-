@@ -201,10 +201,15 @@ main{position:relative;z-index:2}
 .theme-toggle:hover{box-shadow:var(--shadow-lg);transform:scale(1.1)}
 .theme-toggle:active{transform:scale(.92)}
 .toggle-knob{
-  width:20px;height:20px;border-radius:50%;
+  width:20px;
+  height:20px;
+  border-radius:50%;
   background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 60%,var(--fifo)));
-  transition:transform .5s cubic-bezier(.34,1.56,.64,1);
-  display:flex;align-items:center;justify-content:center;font-size:10px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:12px;
+  transition:transform .4s ease, background .3s ease;
   box-shadow:0 1px 4px rgba(0,0,0,.2);
 }
 [data-theme="dark"] .toggle-knob{transform:translateX(24px)}
@@ -731,6 +736,7 @@ footer a{color:var(--accent);text-decoration:none;font-weight:600}
   overflow:hidden;box-shadow:var(--shadow-lg);
   max-height:520px;display:flex;flex-direction:column;
 }
+.terminal-section:not(.collapsed) .terminal-window{max-height:520px}
 .terminal-header{
   display:flex;align-items:center;gap:8px;
   padding:10px 16px;background:#161b22;border-bottom:1px solid #21262d;
@@ -763,8 +769,19 @@ footer a{color:var(--accent);text-decoration:none;font-weight:600}
 .log-accent{color:#bc8cff}
 .log-bold{font-weight:700}
 .log-separator{color:#30363d}
-.terminal-section.collapsed .terminal-window{display:none}
-
+.terminal-window{
+  transform-origin:top center;
+  transition:max-height .48s cubic-bezier(.22,1,.36,1), opacity .4s ease, transform .45s cubic-bezier(.22,1,.36,1);
+  transform:scaleY(1);
+  opacity:1;
+}
+.terminal-section.collapsed .terminal-window{
+  max-height:0 !important;
+  opacity:0;
+  transform:scaleY(0.92);
+  overflow:hidden;
+  pointer-events:none;
+}
 /* ========================================================
    ☄️  METEOR SYSTEM - GPU-ONLY ANIMATIONS
    ======================================================== */
@@ -993,7 +1010,6 @@ footer a{color:var(--accent);text-decoration:none;font-weight:600}
 <!-- Cursor Glow Trail -->
 <div class="cursor-glow" id="cursorGlow"></div>
 <canvas id="confettiCanvas"></canvas>
-
 <!-- ☄️ METEOR SYSTEM ELEMENTS -->
 <canvas id="meteorCanvas"></canvas>
 
@@ -1037,7 +1053,7 @@ footer a{color:var(--accent);text-decoration:none;font-weight:600}
   <div class="hero-ring"><div class="hero-ring-inner"></div></div>
   <div class="container" style="position:relative;z-index:1;">
     <div class="hero-badge"><span class="badge-dot"></span>Operating Systems · Virtual Memory</div>
-    <h1><span class="glitch-wrap" data-text="Page Replacement">Page Replacement</span><span class="line2">Algorithm Simulator</span></h1>
+    <h1>Page Replacement<span class="line2">Algorithm Simulator</span></h1>
     <p class="hero-sub">Interactive comparison of all four OS page replacement algorithms with real-time step visualization, performance charts & Belady's Anomaly demo.</p>
     <div class="algo-pills">
       <div class="pill pill-fifo"><span class="pill-dot"></span>FIFO</div>
@@ -1679,6 +1695,7 @@ function animateCount(el,target,dur=900){
 function typeWriter(el,text,speed=30){el.textContent='';let i=0;(function t(){if(i<text.length){el.textContent+=text.charAt(i);i++;setTimeout(t,speed)}}())}
 
 
+// fifo logic
 function simulateFIFO(r,f){
   console.log("fifo chalu hua", f);
   const m=[];let p=0,fa=0,h=0;const t=[];for(let i=0;i<r.length;i++){const pg=r[i];if(m.includes(pg)){h++;t.push({page:pg,frames:[...m],isFault:false,evicted:null})}else{fa++;let ev=null;if(m.length<f)m.push(pg);else{ev=m[p];m[p]=pg;p=(p+1)%f}t.push({page:pg,frames:[...m],isFault:true,evicted:ev})}}
@@ -1953,9 +1970,13 @@ DOM.btnExportPng.addEventListener('click',exportPNG);
 DOM.btnExportCsv.addEventListener('click',exportCSV);
 DOM.btnToggleLogs.addEventListener('click',()=>{
   DOM.terminalSection.classList.toggle('collapsed');
-  DOM.btnToggleLogs.textContent=DOM.terminalSection.classList.contains('collapsed')?'▶ Show Terminal Logs':'▼ Hide Terminal Logs';
-  if(!DOM.terminalSection.classList.contains('collapsed')){
+  const isOpen = !DOM.terminalSection.classList.contains('collapsed');
+  DOM.btnToggleLogs.textContent = isOpen ? '▼ Hide Terminal Logs' : '▶ Show Terminal Logs';
+  if(isOpen){
     setTimeout(()=>DOM.terminalSection.querySelector('.terminal-window').scrollIntoView({behavior:'smooth',block:'center'}),100);
+    // Clear and autotype
+    DOM.terminalBody.innerHTML = '';
+    autoTypeTerminal();
   }
 });
 document.getElementById('stickyRun').addEventListener('click',runSimulation);
@@ -2042,7 +2063,26 @@ function renderTerminalLogs(){
   L.push('<span class="log-info">╚══════════════════════════════════════════════════════╝</span>');
   L.push('');
   L.push('<span class="log-prompt">$</span> <span class="log-dim">█</span>');
-  DOM.terminalBody.innerHTML=L.map(l=>'<div class="log-line">'+l+'</div>').join('');
+ window._terminalLines = L; // store for autotype, don't render yet
+}
+function autoTypeTerminal(){
+  if(!window._terminalLines || !window._terminalLines.length) return;
+  const lines = window._terminalLines;
+  const body = DOM.terminalBody;
+  body.innerHTML = '';
+  let i = 0;
+  const DELAY = 38; // medium speed: ~38ms per line
+  function typeNext(){
+    if(i >= lines.length) return;
+    const div = document.createElement('div');
+    div.className = 'log-line';
+    div.innerHTML = lines[i];
+    body.appendChild(div);
+    body.scrollTop = body.scrollHeight; // auto-scroll as lines appear
+    i++;
+    setTimeout(typeNext, DELAY);
+  }
+  typeNext();
 }
 
 function exportPNG(){
@@ -2077,6 +2117,7 @@ function exportCSV(){
   a.setAttribute('download', 'page_replacement_stats.csv');
   a.click();
 }
+
 </script>
 <script>
 (function() {
